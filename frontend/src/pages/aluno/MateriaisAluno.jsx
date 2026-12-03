@@ -1,4 +1,4 @@
-import MaterialCartao from '../ui/MaterialCartao'
+import MaterialCartao from '../../components/materiais/MaterialCartao'
 
 const materiais = [
   {
