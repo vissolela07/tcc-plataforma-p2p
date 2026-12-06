@@ -3,6 +3,7 @@ import pool from './db.js'
 import cors from 'cors'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
+import { exigirLogin } from './autenticacao.js'
 
 const app = express()
 
@@ -84,6 +85,22 @@ app.post('/api/auth/login', async (req, res) => {
       token,
       utilizador: { id: utilizador.id, nome: utilizador.nome, email: utilizador.email, papel: utilizador.papel },
     })
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.get('/api/auth/eu', exigirLogin, async (req, res) => {
+  try {
+    const [linhas] = await pool.query(
+      'SELECT id, nome, email, papel FROM utilizadores WHERE id = ? AND ativo = 1',
+      [req.utilizador.id]
+    )
+    if (!linhas[0]) {
+      return res.status(401).json({ erro: 'Utilizador não encontrado.' })
+    }
+    res.json({ utilizador: linhas[0] })
   } catch (e) {
     console.log(e.message)
     res.status(500).json({ erro: 'Erro no servidor.' })
