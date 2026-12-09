@@ -107,6 +107,28 @@ app.get('/api/auth/eu', exigirLogin, async (req, res) => {
   }
 })
 
+app.get('/api/disciplinas', exigirLogin, async(req, res) => {
+  try {
+    const [disciplinas] = await pool.query('SELECT * FROM disciplinas')
+    res.json(disciplinas)
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({erro: 'Erro no servidor'})
+  }
+  
+})
+
+app.get('/api/competencias', exigirLogin, async(req, res) => {
+  try {
+    const [competencias] = await pool.query('SELECT * FROM competencias')
+    res.json(competencias)
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({erro: 'Erro no servidor'})
+  }
+  
+})
+
 app.listen(3000, () => {
   console.log('Servidor a correr em http://localhost:3000')
 })
