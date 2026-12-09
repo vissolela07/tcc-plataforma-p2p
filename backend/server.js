@@ -126,6 +126,19 @@ app.get('/api/competencias', exigirLogin, async(req, res) => {
 
 app.get('/api/materiais', exigirLogin, async (req, res) => {
   try {
+    const condicoes = ['m.ativo = 1']
+    const valores = []
+
+    if (req.query.disciplina) {
+      condicoes.push('m.disciplina_id = ?')
+      valores.push(req.query.disciplina)
+    }
+
+    if (req.query.pesquisa){
+      condicoes.push('m.titulo LIKE ?')
+      valores.push(`%${req.query.pesquisa}%`)
+    }
+
     const [linhas] = await pool.query(
       `SELECT m.id, m.titulo, m.descricao, m.criado_em,
               d.id AS disciplina_id, d.nome AS disciplina_nome,
@@ -133,10 +146,11 @@ app.get('/api/materiais', exigirLogin, async (req, res) => {
        FROM materiais m
        JOIN disciplinas d ON d.id = m.disciplina_id
        JOIN utilizadores u ON u.id = m.autor_id
-       WHERE m.ativo = 1
-       ORDER BY m.criado_em DESC`
+       WHERE ${condicoes.join(' AND ')}
+       ORDER BY m.criado_em DESC`,
+      valores
     )
-    const materiais = linhas.map((l) => ({
+        const materiais = linhas.map((l) => ({
       id: l.id,
       titulo: l.titulo,
       descricao: l.descricao,
