@@ -14,12 +14,7 @@ app.use(express.json())
 app.get('/', (req, res) => {
   res.send('Olá! O servidor está a funcionar.')
 })
-app.get('/api/materiais', (req, res) => {
-  res.json([
-    { id: 1, titulo: 'Resumo de Física' },
-    { id: 2, titulo: 'Exercícios de Matemática' },
-  ])
-})
+
 app.get('/api/saude-bd', async (req, res) => {
   try {
     const [linhas] = await pool.query('SELECT COUNT(*) AS total FROM utilizadores')
@@ -127,6 +122,65 @@ app.get('/api/competencias', exigirLogin, async(req, res) => {
     res.status(500).json({erro: 'Erro no servidor'})
   }
   
+})
+
+app.get('/api/materiais', exigirLogin, async (req, res) => {
+  try {
+    const [linhas] = await pool.query(
+      `SELECT m.id, m.titulo, m.descricao, m.criado_em,
+              d.id AS disciplina_id, d.nome AS disciplina_nome,
+              u.id AS autor_id, u.nome AS autor_nome
+       FROM materiais m
+       JOIN disciplinas d ON d.id = m.disciplina_id
+       JOIN utilizadores u ON u.id = m.autor_id
+       WHERE m.ativo = 1
+       ORDER BY m.criado_em DESC`
+    )
+    const materiais = linhas.map((l) => ({
+      id: l.id,
+      titulo: l.titulo,
+      descricao: l.descricao,
+      disciplina: { id: l.disciplina_id, nome: l.disciplina_nome },
+      autor: { id: l.autor_id, nome: l.autor_nome },
+      criadoEm: l.criado_em.toISOString().slice(0, 10),
+    }))
+    res.json(materiais)
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.get('/api/materiais/:id', exigirLogin, async (req, res) => {
+  try {
+    const [linhas] = await pool.query(
+      `SELECT m.id, m.titulo, m.descricao, m.criado_em, m.tipo,
+              m.caminho_ou_url,
+              d.id AS disciplina_id, d.nome AS disciplina_nome,
+              u.id AS autor_id, u.nome AS autor_nome
+       FROM materiais m
+       JOIN disciplinas d ON d.id = m.disciplina_id
+       JOIN utilizadores u ON u.id = m.autor_id
+       WHERE m.ativo = 1 AND m.id = ?`,
+       [req.params.id]
+    )
+    const l = linhas[0]
+    if (!l)
+      return res.status(404).json({ erro: 'Material não encontrado' })
+    res.json({
+      id: l.id,
+      titulo: l.titulo,
+      descricao: l.descricao,
+      tipo: l.tipo,
+      url: l.tipo === 'link' ? l.caminho_ou_url : null,
+      disciplina: { id: l.disciplina_id, nome: l.disciplina_nome },
+      autor: { id: l.autor_id, nome: l.autor_nome },
+      criadoEm: l.criado_em.toISOString().slice(0, 10),
+    })
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
 })
 
 app.listen(3000, () => {
