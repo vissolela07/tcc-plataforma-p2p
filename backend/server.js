@@ -3,7 +3,9 @@ import pool from './db.js'
 import cors from 'cors'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import { exigirLogin } from './autenticacao.js'
+import fs from 'node:fs/promises'
+import { exigirLogin, exigirPapel } from './autenticacao.js'
+import { receberFicheiro, tipoPorExtensao } from './upload.js'
 
 const app = express()
 
@@ -192,6 +194,36 @@ app.get('/api/materiais/:id', exigirLogin, async (req, res) => {
       criadoEm: l.criado_em.toISOString().slice(0, 10),
     })
   } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.post('/api/materiais', exigirLogin, exigirPapel('aluno', 'professor'), receberFicheiro, async (req, res) => {
+  const { titulo, descricao, disciplinaId } = req.body
+  const ficheiro = req.file
+
+  if (!ficheiro) {
+    return res.status(400).json({ erro: 'Escolha um ficheiro.' })
+  }
+  if (!titulo || !disciplinaId) {
+    await fs.unlink(ficheiro.path).catch(() => {})
+    return res.status(400).json({ erro: 'Preencha o título e a disciplina.' })
+  }
+
+  try {
+    const nomeOriginal = Buffer.from(ficheiro.originalname, 'latin1').toString('utf8')
+    const [resultado] = await pool.query(
+      `INSERT INTO materiais (titulo, descricao, tipo, caminho_ou_url, nome_original, autor_id, disciplina_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [titulo, descricao || null, tipoPorExtensao(ficheiro.originalname), ficheiro.filename, nomeOriginal, req.utilizador.id, disciplinaId]
+    )
+    res.status(201).json({ id: resultado.insertId, titulo })
+  } catch (e) {
+    await fs.unlink(ficheiro.path).catch(() => {})
+    if (e.code === 'ER_NO_REFERENCED_ROW_2') {
+      return res.status(400).json({ erro: 'Disciplina inválida.' })
+    }
     console.log(e.message)
     res.status(500).json({ erro: 'Erro no servidor.' })
   }

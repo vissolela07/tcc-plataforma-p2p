@@ -15,3 +15,12 @@ export function exigirLogin(req, res, next) {
     res.status(401).json({ erro: 'Sessão inválida ou expirada.' })
   }
 }
+
+export function exigirPapel(...papeis) {
+  return (req, res, next) => {
+    if (!papeis.includes(req.utilizador.papel)) {
+      return res.status(403).json({ erro: 'Sem permissão para esta acção.' })
+    }
+    next()
+  }
+}
