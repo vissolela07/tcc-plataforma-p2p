@@ -4,6 +4,7 @@ import cors from 'cors'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import fs from 'node:fs/promises'
+import path from 'node:path'
 import { exigirLogin, exigirPapel } from './autenticacao.js'
 import { receberFicheiro, tipoPorExtensao } from './upload.js'
 
@@ -194,6 +195,30 @@ app.get('/api/materiais/:id', exigirLogin, async (req, res) => {
       criadoEm: l.criado_em.toISOString().slice(0, 10),
     })
   } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.get('/api/materiais/:id/download', exigirLogin, async(req, res) => {
+  try{
+    const [linhas] = await pool.query(
+      `SELECT tipo, caminho_ou_url, nome_original
+       FROM materiais
+       WHERE ativo = 1 AND id = ?`,
+       [req.params.id]
+      )
+      const l = linhas[0]
+      if (!l || l.tipo == 'link')
+        return res.status(404).json({ erro: 'Ficheiro não encontrado' })
+      else{
+        res.download(path.resolve('uploads', l.caminho_ou_url), l.nome_original, (erro) => {
+          if (erro && !res.headersSent)
+            res.status(404).json({ erro: 'Ficheiro não encontrado' })
+        })
+      }
+  }
+  catch(e){
     console.log(e.message)
     res.status(500).json({ erro: 'Erro no servidor.' })
   }
