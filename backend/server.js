@@ -293,6 +293,31 @@ app.post('/api/materiais/:id/avaliacoes', exigirLogin, exigirPapel('aluno', 'pro
 
 })
 
+app.post('/api/materiais/:id/denuncias', exigirLogin, async (req, res) => {
+    const motivo = (req.body.motivo || '').trim()
+    if (!motivo)
+      return res.status(400).json({ erro: 'Escreva o motivo da denúncia.' })
+    try{
+          const [linhas] = await pool.query(
+            `SELECT id FROM materiais WHERE id = ? AND ativo = 1`,
+            [req.params.id]
+          )
+          const material = linhas[0]
+          if (!material)
+            return res.status(404).json({ erro: 'Material não encontrado.' })
+          const [resultado] = await pool.query(
+            `INSERT INTO denuncias (material_id, denunciante_id, motivo)
+            VALUES (?, ?, ?)` ,
+            [req.params.id, req.utilizador.id, motivo]     
+          )
+          res.status(201).json({ id: resultado.insertId })
+    }
+    catch(e){
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+    }
+  })
+
 app.listen(3000, () => {
   console.log('Servidor a correr em http://localhost:3000')
 })
