@@ -254,6 +254,37 @@ app.post('/api/materiais', exigirLogin, exigirPapel('aluno', 'professor'), receb
   }
 })
 
+app.post('/api/materiais/:id/avaliacoes', exigirLogin, exigirPapel('aluno', 'professor'), async (req, res) => {
+    const nota = Number(req.body.nota)
+    if (!Number.isInteger(nota) || nota < 1 || nota > 5)
+    {
+      return res.status(400).json({ erro: 'A nota deve ser de 1 a 5.' })
+    }
+    try{
+        const [linhas] = await pool.query(
+          `SELECT autor_id FROM materiais 
+          WHERE id = ? AND ativo = 1`,
+           [req.params.id]
+      )
+      const material = linhas[0]
+      if (!material)
+        return res.status(404).json({ erro: 'Material não encontrado' })
+      if (material.autor_id == req.utilizador.id)
+        return res.status(403).json({ erro: 'Não pode avaliar o seu próprio material.' })
+      await pool.query(
+          `INSERT INTO avaliacoes (material_id, aluno_id, nota) VALUES (?, ?, ?)
+            ON DUPLICATE KEY UPDATE nota = ?`,
+           [req.params.id, req.utilizador.id, nota, nota]
+      )
+      res.json({nota})
+    } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+
+
+})
+
 app.listen(3000, () => {
   console.log('Servidor a correr em http://localhost:3000')
 })
