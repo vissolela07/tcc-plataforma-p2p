@@ -137,7 +137,7 @@ app.get('/api/materiais', exigirLogin, async (req, res) => {
       valores.push(req.query.disciplina)
     }
 
-    if (req.query.pesquisa){
+    if (req.query.pesquisa) {
       condicoes.push('m.titulo LIKE ?')
       valores.push(`%${req.query.pesquisa}%`)
     }
@@ -145,7 +145,9 @@ app.get('/api/materiais', exigirLogin, async (req, res) => {
     const [linhas] = await pool.query(
       `SELECT m.id, m.titulo, m.descricao, m.criado_em,
               d.id AS disciplina_id, d.nome AS disciplina_nome,
-              u.id AS autor_id, u.nome AS autor_nome
+              u.id AS autor_id, u.nome AS autor_nome,
+              (SELECT ROUND(AVG(a.nota), 1) FROM avaliacoes a WHERE a.material_id = m.id) AS media_avaliacao,
+              (SELECT COUNT(*) FROM avaliacoes a WHERE a.material_id = m.id) AS num_avaliacoes
        FROM materiais m
        JOIN disciplinas d ON d.id = m.disciplina_id
        JOIN utilizadores u ON u.id = m.autor_id
@@ -153,12 +155,14 @@ app.get('/api/materiais', exigirLogin, async (req, res) => {
        ORDER BY m.criado_em DESC`,
       valores
     )
-        const materiais = linhas.map((l) => ({
+    const materiais = linhas.map((l) => ({
       id: l.id,
       titulo: l.titulo,
       descricao: l.descricao,
       disciplina: { id: l.disciplina_id, nome: l.disciplina_nome },
       autor: { id: l.autor_id, nome: l.autor_nome },
+      mediaAvaliacao: l.media_avaliacao === null ? null : Number(l.media_avaliacao),
+      numAvaliacoes: l.num_avaliacoes,
       criadoEm: l.criado_em.toISOString().slice(0, 10),
     }))
     res.json(materiais)
@@ -174,7 +178,9 @@ app.get('/api/materiais/:id', exigirLogin, async (req, res) => {
       `SELECT m.id, m.titulo, m.descricao, m.criado_em, m.tipo,
               m.caminho_ou_url,
               d.id AS disciplina_id, d.nome AS disciplina_nome,
-              u.id AS autor_id, u.nome AS autor_nome
+              u.id AS autor_id, u.nome AS autor_nome,
+              (SELECT ROUND(AVG(a.nota), 1) FROM avaliacoes a WHERE a.material_id = m.id) AS media_avaliacao,
+              (SELECT COUNT(*) FROM avaliacoes a WHERE a.material_id = m.id) AS num_avaliacoes
        FROM materiais m
        JOIN disciplinas d ON d.id = m.disciplina_id
        JOIN utilizadores u ON u.id = m.autor_id
@@ -192,6 +198,8 @@ app.get('/api/materiais/:id', exigirLogin, async (req, res) => {
       url: l.tipo === 'link' ? l.caminho_ou_url : null,
       disciplina: { id: l.disciplina_id, nome: l.disciplina_nome },
       autor: { id: l.autor_id, nome: l.autor_nome },
+      mediaAvaliacao: l.media_avaliacao === null ? null : Number(l.media_avaliacao),
+      numAvaliacoes: l.num_avaliacoes,
       criadoEm: l.criado_em.toISOString().slice(0, 10),
     })
   } catch (e) {
