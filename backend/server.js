@@ -318,6 +318,33 @@ app.post('/api/materiais/:id/denuncias', exigirLogin, async (req, res) => {
     }
   })
 
+app.delete('/api/materiais/:id', exigirLogin, async(req, res) => {
+  try{
+      const [linhas] = await pool.query(
+        `SELECT autor_id FROM materiais 
+        WHERE id = ? AND ativo = 1`,
+        [req.params.id]
+      )
+      const material = linhas[0]
+      if (!material) {
+        return res.status(404).json({ erro: 'Material não encontrado.' })
+      }
+      const podeApagar = material.autor_id === req.utilizador.id || req.utilizador.papel === 'administrador'
+      if (!podeApagar) {
+        return res.status(403).json({ erro: 'Sem permissão para apagar este material.' })
+        }
+      await pool.query(
+        `UPDATE materiais SET ativo = 0 WHERE id = ?`,
+        [req.params.id]
+      )
+      res.status(204).send()
+      }
+  catch(e){
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
 app.listen(3000, () => {
   console.log('Servidor a correr em http://localhost:3000')
 })
