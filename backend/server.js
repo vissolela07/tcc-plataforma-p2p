@@ -232,6 +232,48 @@ app.get('/api/materiais/:id/download', exigirLogin, async(req, res) => {
   }
 })
 
+app.get('/api/denuncias', exigirLogin, exigirPapel('administrador'), async (req, res) => {
+  try {
+    const [linhas] = await pool.query(
+      `SELECT d.id, d.motivo, d.resolvida, d.criado_em,
+              m.id AS material_id, m.titulo AS material_titulo,
+              u.id AS denunciante_id, u.nome AS denunciante_nome
+       FROM denuncias d
+       JOIN materiais m ON m.id = d.material_id
+       JOIN utilizadores u ON u.id = d.denunciante_id
+       ORDER BY d.resolvida ASC, d.criado_em DESC`
+    )
+    const denuncias = linhas.map((l) => ({
+      id: l.id,
+      motivo: l.motivo,
+      resolvida: Boolean(l.resolvida),
+      criadoEm: l.criado_em.toISOString().slice(0, 10),
+      material: { id: l.material_id, titulo: l.material_titulo },
+      denunciante: { id: l.denunciante_id, nome: l.denunciante_nome },
+    }))
+    res.json(denuncias)
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.patch('/api/denuncias/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
+  try {
+    const [resultado] = await pool.query(
+      `UPDATE denuncias SET resolvida = 1 WHERE id = ?`,
+      [req.params.id]
+    )
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({ erro: 'Denúncia não encontrada.' })
+    }
+    res.status(204).send()
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
 app.post('/api/materiais', exigirLogin, exigirPapel('aluno', 'professor'), receberFicheiro, async (req, res) => {
   const { titulo, descricao, disciplinaId } = req.body
   const ficheiro = req.file
