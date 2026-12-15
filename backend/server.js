@@ -260,6 +260,37 @@ app.get('/api/denuncias', exigirLogin, exigirPapel('administrador'), async (req,
     res.status(500).json({ erro: 'Erro no servidor.' })
   }
 })
+
+app.get('/api/pedidos', exigirLogin, async (req, res) => {
+  try {
+    const [linhas] = await pool.query(
+      `SELECT p.id, p.titulo, p.descricao, p.estado, p.criado_em,
+              u.id AS autor_id, u.nome AS autor_nome,
+              c.id AS competencia_id, c.nome AS competencia_nome,
+              (SELECT COUNT(*) FROM respostas r WHERE r.pedido_id = p.id AND r.ativo = 1) AS num_respostas
+       FROM pedidos_ajuda p
+       JOIN utilizadores u ON u.id = p.solicitante_id
+       JOIN competencias c ON c.id = p.competencia_id
+       WHERE p.estado <> 'cancelado'
+       ORDER BY p.criado_em DESC`
+    )
+    const pedidos = linhas.map((l) => ({
+      id: l.id,
+      titulo: l.titulo,
+      descricao: l.descricao,
+      autor: { id: l.autor_id, nome: l.autor_nome },
+      competencia: { id: l.competencia_id, nome: l.competencia_nome },
+      resolvido: l.estado === 'concluido',
+      numRespostas: l.num_respostas,
+      criadoEm: l.criado_em.toISOString().slice(0, 10),
+    }))
+    res.json(pedidos)
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
 app.patch('/api/denuncias/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
   try {
     const [resultado] = await pool.query(
@@ -293,6 +324,30 @@ app.patch('/api/disciplinas/:id', exigirLogin, exigirPapel('administrador'), asy
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ erro: 'Já existe uma disciplina com este nome.' })
+    }
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.post('/api/pedidos', exigirLogin, exigirPapel('aluno'), async (req, res) => {
+  const titulo = (req.body.titulo || '').trim()
+  const descricao = (req.body.descricao || '').trim()
+  const competenciaId = req.body.competenciaId
+
+  if (!titulo || !descricao || !competenciaId)
+    return res.status(400).json({ erro: 'Preencha o título, a descrição e a competência.' })
+
+  try {
+    const [resultado] = await pool.query(
+      `INSERT INTO pedidos_ajuda (titulo, descricao, solicitante_id, competencia_id)
+       VALUES (?, ?, ?, ?)`,
+      [titulo, descricao, req.utilizador.id, competenciaId]
+    )
+    res.status(201).json({ id: resultado.insertId })
+  } catch (e) {
+    if (e.code === 'ER_NO_REFERENCED_ROW_2') {
+      return res.status(400).json({ erro: 'Competência inválida.' })
     }
     console.log(e.message)
     res.status(500).json({ erro: 'Erro no servidor.' })
