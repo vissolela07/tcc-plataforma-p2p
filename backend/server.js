@@ -107,7 +107,10 @@ app.get('/api/auth/eu', exigirLogin, async (req, res) => {
 
 app.get('/api/disciplinas', exigirLogin, async(req, res) => {
   try {
-    const [disciplinas] = await pool.query('SELECT * FROM disciplinas')
+    const [disciplinas] = await pool.query(
+        `SELECT id, nome FROM disciplinas
+        WHERE ativo = 1 ORDER BY nome`
+    )
     res.json(disciplinas)
   } catch (e) {
     console.log(e.message)
@@ -257,7 +260,6 @@ app.get('/api/denuncias', exigirLogin, exigirPapel('administrador'), async (req,
     res.status(500).json({ erro: 'Erro no servidor.' })
   }
 })
-
 app.patch('/api/denuncias/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
   try {
     const [resultado] = await pool.query(
@@ -269,6 +271,49 @@ app.patch('/api/denuncias/:id', exigirLogin, exigirPapel('administrador'), async
     }
     res.status(204).send()
   } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.patch('/api/disciplinas/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
+  const nome = (req.body.nome || '').trim()
+  if (!nome || nome.length > 120) {
+    return res.status(400).json({ erro: 'Escreva o nome da disciplina.' })
+  }
+  try {
+    const [resultado] = await pool.query(
+      `UPDATE disciplinas SET nome = ? WHERE id = ? AND ativo = 1`,
+      [nome, req.params.id]
+    )
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({ erro: 'Disciplina não encontrada.' })
+    }
+    res.json({ id: Number(req.params.id), nome })
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ erro: 'Já existe uma disciplina com este nome.' })
+    }
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.post('/api/disciplinas', exigirLogin, exigirPapel('administrador'), async (req, res) => {
+  const nome = (req.body.nome || '').trim()
+  if (!nome || nome.length > 120) {
+    return res.status(400).json({ erro: 'Escreva o nome da disciplina.' })
+  }
+  try {
+    const [resultado] = await pool.query(
+      `INSERT INTO disciplinas (nome) VALUES (?)`,
+      [nome]
+    )
+    res.status(201).json({ id: resultado.insertId, nome })
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ erro: 'Já existe uma disciplina com este nome.' })
+    }
     console.log(e.message)
     res.status(500).json({ erro: 'Erro no servidor.' })
   }
@@ -382,6 +427,22 @@ app.delete('/api/materiais/:id', exigirLogin, async(req, res) => {
       res.status(204).send()
       }
   catch(e){
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.delete('/api/disciplinas/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
+  try {
+    const [resultado] = await pool.query(
+      `UPDATE disciplinas SET ativo = 0 WHERE id = ? AND ativo = 1`,
+      [req.params.id]
+    )
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({ erro: 'Disciplina não encontrada.' })
+    }
+    res.status(204).send()
+  } catch (e) {
     console.log(e.message)
     res.status(500).json({ erro: 'Erro no servidor.' })
   }
