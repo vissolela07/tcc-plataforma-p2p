@@ -291,6 +291,55 @@ app.get('/api/pedidos', exigirLogin, async (req, res) => {
   }
 })
 
+app.get('/api/pedidos/:id', exigirLogin, async (req, res) => {
+  try {
+    const [linhas] = await pool.query(
+      `SELECT p.id, p.titulo, p.descricao, p.estado, p.criado_em,
+              u.id AS autor_id, u.nome AS autor_nome,
+              c.id AS competencia_id, c.nome AS competencia_nome
+       FROM pedidos_ajuda p
+       JOIN utilizadores u ON u.id = p.solicitante_id
+       JOIN competencias c ON c.id = p.competencia_id
+       WHERE p.id = ? AND p.estado <> 'cancelado'`,
+      [req.params.id]
+    )
+    const l = linhas[0]
+    if (!l)
+      return res.status(404).json({ erro: 'Pedido não encontrado.' })
+
+    const [linhasRespostas] = await pool.query(
+      `SELECT r.id, r.texto, r.criado_em,
+              u.id AS autor_id, u.nome AS autor_nome
+       FROM respostas r
+       JOIN utilizadores u ON u.id = r.autor_id
+       WHERE r.pedido_id = ? AND r.ativo = 1
+       ORDER BY r.criado_em ASC`,
+      [req.params.id]
+    )
+
+    res.json({
+      id: l.id,
+      titulo: l.titulo,
+      descricao: l.descricao,
+      autor: { id: l.autor_id, nome: l.autor_nome },
+      competencia: { id: l.competencia_id, nome: l.competencia_nome },
+      resolvido: l.estado === 'concluido',
+      numRespostas: linhasRespostas.length,
+      criadoEm: l.criado_em.toISOString().slice(0, 10),
+      respostas: linhasRespostas.map((r) => ({
+        id: r.id,
+        texto: r.texto,
+        autor: { id: r.autor_id, nome: r.autor_nome },
+        criadoEm: r.criado_em.toISOString().slice(0, 10),
+      })),
+    })
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+
 app.patch('/api/denuncias/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
   try {
     const [resultado] = await pool.query(
@@ -328,6 +377,31 @@ app.patch('/api/disciplinas/:id', exigirLogin, exigirPapel('administrador'), asy
     console.log(e.message)
     res.status(500).json({ erro: 'Erro no servidor.' })
   }
+})
+
+app.post('/api/pedidos/:id/respostas', exigirLogin, async(req, res) => {
+    const texto = (req.body.texto || '').trim()
+    if (!texto)
+      return res.status(400).json({ erro: 'Escreva a resposta.' })
+    try{
+          const [linhas] = await pool.query(
+            `SELECT id FROM pedidos_ajuda WHERE id = ? AND estado <> 'cancelado'`,
+            [req.params.id]
+          )
+          const pedido = linhas[0]
+          if (!pedido)
+            return res.status(404).json({ erro: 'Pedido não encontrado.' })
+          const [resultado] = await pool.query(
+            `INSERT INTO respostas (pedido_id, autor_id, texto)
+            VALUES (?, ?, ?)` ,
+            [req.params.id, req.utilizador.id, texto]     
+          )
+          res.status(201).json({ id: resultado.insertId })
+    }
+    catch(e){
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+    }
 })
 
 app.post('/api/pedidos', exigirLogin, exigirPapel('aluno'), async (req, res) => {
