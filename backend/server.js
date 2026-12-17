@@ -427,6 +427,47 @@ app.patch('/api/disciplinas/:id', exigirLogin, exigirPapel('administrador'), asy
   }
 })
 
+app.post('/api/projetos/:id/membros', exigirLogin, exigirPapel('professor'), async (req, res) => {
+  const alunoId = req.body.alunoId
+  if (!alunoId)
+    return res.status(400).json({ erro: 'Escolha o aluno.' })
+
+  try {
+    const [linhasProjeto] = await pool.query(
+      `SELECT professor_id FROM projetos WHERE id = ? AND ativo = 1`,
+      [req.params.id]
+    )
+    const projeto = linhasProjeto[0]
+    if (!projeto)
+      return res.status(404).json({ erro: 'Projecto não encontrado.' })
+    if (projeto.professor_id !== req.utilizador.id)
+      return res.status(403).json({ erro: 'Só o professor do projecto o pode alterar.' })
+
+    const [linhasAluno] = await pool.query(
+      `SELECT id FROM utilizadores WHERE id = ? AND papel = 'aluno' AND ativo = 1`,
+      [alunoId]
+    )
+    if (!linhasAluno[0])
+      return res.status(404).json({ erro: 'Aluno não encontrado.' })
+
+    const [linhasMembro] = await pool.query(
+      `SELECT id FROM membros_projeto WHERE projeto_id = ? AND aluno_id = ? AND ativo = 1`,
+      [req.params.id, alunoId]
+    )
+    if (linhasMembro[0])
+      return res.status(409).json({ erro: 'O aluno já está no projecto.' })
+
+    const [resultado] = await pool.query(
+      `INSERT INTO membros_projeto (projeto_id, aluno_id) VALUES (?, ?)`,
+      [req.params.id, alunoId]
+    )
+    res.status(201).json({ id: resultado.insertId })
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
 app.post('/api/projetos', exigirLogin, exigirPapel('professor'), async (req, res) => {
   const titulo = (req.body.titulo || '').trim()
   const descricao = (req.body.descricao || '').trim()
