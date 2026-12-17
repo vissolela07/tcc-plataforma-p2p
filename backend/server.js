@@ -339,6 +339,30 @@ app.get('/api/pedidos/:id', exigirLogin, async (req, res) => {
   }
 })
 
+app.get('/api/utilizadores', exigirLogin, exigirPapel('professor'), async (req, res) => {
+  try {
+    const condicoes = ["papel = 'aluno'", 'ativo = 1']
+    const valores = []
+
+    if (req.query.pesquisa) {
+      condicoes.push('(nome LIKE ? OR email LIKE ?)')
+      valores.push(`%${req.query.pesquisa}%`)
+      valores.push(`%${req.query.pesquisa}%`)
+    }
+
+    const [linhas] = await pool.query(
+      `SELECT id, nome, email FROM utilizadores
+       WHERE ${condicoes.join(' AND ')}
+       ORDER BY nome
+       LIMIT 20`,
+      valores
+    )
+    res.json(linhas)
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
 
 app.patch('/api/denuncias/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
   try {
@@ -398,6 +422,29 @@ app.patch('/api/disciplinas/:id', exigirLogin, exigirPapel('administrador'), asy
     if (e.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ erro: 'Já existe uma disciplina com este nome.' })
     }
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.post('/api/projetos', exigirLogin, exigirPapel('professor'), async (req, res) => {
+  const titulo = (req.body.titulo || '').trim()
+  const descricao = (req.body.descricao || '').trim()
+  const prazo = req.body.prazo
+
+  if (!titulo || titulo.length > 180)
+    return res.status(400).json({ erro: 'Escreva o título do projecto.' })
+  if (prazo && !/^\d{4}-\d{2}-\d{2}$/.test(prazo))
+    return res.status(400).json({ erro: 'O prazo deve ter o formato AAAA-MM-DD.' })
+
+  try {
+    const [resultado] = await pool.query(
+      `INSERT INTO projetos (titulo, descricao, prazo, professor_id)
+       VALUES (?, ?, ?, ?)`,
+      [titulo, descricao || null, prazo || null, req.utilizador.id]
+    )
+    res.status(201).json({ id: resultado.insertId, titulo })
+  } catch (e) {
     console.log(e.message)
     res.status(500).json({ erro: 'Erro no servidor.' })
   }
