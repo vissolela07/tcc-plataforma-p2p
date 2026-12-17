@@ -356,6 +356,30 @@ app.patch('/api/denuncias/:id', exigirLogin, exigirPapel('administrador'), async
   }
 })
 
+app.patch('/api/pedidos/:id', exigirLogin, async (req, res) => {
+  try {
+    const [linhas] = await pool.query(
+      `SELECT solicitante_id FROM pedidos_ajuda WHERE id = ?
+      AND estado <> 'cancelado'`,
+      [req.params.id]
+    )
+    const pedido = linhas[0]
+    if (!pedido) {
+      return res.status(404).json({ erro: 'Pedido não encontrado.' })
+    }
+    if (pedido.solicitante_id !== req.utilizador.id)
+      return res.status(403).json({ erro: 'Só quem publicou o pedido o pode marcar como resolvido.' })
+    await pool.query(
+      `UPDATE pedidos_ajuda SET estado = 'concluido' WHERE id = ?`,
+      [req.params.id]
+    )
+    res.status(204).send()
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
 app.patch('/api/disciplinas/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
   const nome = (req.body.nome || '').trim()
   if (!nome || nome.length > 120) {
