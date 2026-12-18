@@ -18,16 +18,6 @@ app.get('/', (req, res) => {
   res.send('Olá! O servidor está a funcionar.')
 })
 
-app.get('/api/saude-bd', async (req, res) => {
-  try {
-    const [linhas] = await pool.query('SELECT COUNT(*) AS total FROM utilizadores')
-    res.json(linhas[0])
-  } catch (e) {
-    console.log(e.message)
-    res.status(500).json({ erro: 'Erro na base de dados.' })
-  }
-})
-
 app.post('/api/auth/registo', async (req, res) => {
   const { nome, email, senha } = req.body
 
@@ -468,6 +458,138 @@ app.get('/api/projetos/:id', exigirLogin, exigirPapel('aluno', 'professor'), asy
   }
 })
 
+app.get('/api/admin/utilizadores', exigirLogin, exigirPapel('administrador'), async (req, res) => {
+  try {
+    const [linhas] = await pool.query(
+      `SELECT id, nome, email, papel, ativo, criado_em
+       FROM utilizadores
+       ORDER BY criado_em DESC`
+    )
+    const utilizadores = linhas.map((l) => ({
+      id: l.id,
+      nome: l.nome,
+      email: l.email,
+      papel: l.papel,
+      ativo: Boolean(l.ativo),
+      criadoEm: l.criado_em.toISOString().slice(0, 10),
+    }))
+    res.json(utilizadores)
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.get('/api/admin/estatisticas', exigirLogin, exigirPapel('administrador'), async (req, res) => {
+  try {
+    const [porPapel] = await pool.query(
+      `SELECT papel, COUNT(*) AS total FROM utilizadores WHERE ativo = 1 GROUP BY papel`
+    )
+    const [linhasMateriais] = await pool.query(`SELECT COUNT(*) AS total FROM materiais WHERE ativo = 1`)
+    const [linhasPedidos] = await pool.query(`SELECT COUNT(*) AS total FROM pedidos_ajuda WHERE estado <> 'cancelado'`)
+    const [linhasProjetos] = await pool.query(`SELECT COUNT(*) AS total FROM projetos WHERE ativo = 1`)
+
+    // começa a zero, para um papel sem utilizadores aparecer com 0 e não desaparecer
+    const utilizadores = { aluno: 0, professor: 0, administrador: 0 }
+    for (const l of porPapel) {
+      utilizadores[l.papel] = l.total
+    }
+
+    res.json({
+      utilizadores,
+      materiais: linhasMateriais[0].total,
+      pedidos: linhasPedidos[0].total,
+      projetos: linhasProjetos[0].total,
+    })
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.get('/api/perfil', exigirLogin, exigirPapel('aluno'), async (req, res) => {
+  try {
+    const [linhas] = await pool.query(
+      `SELECT pc.competencia_id, c.nome, pc.tipo, pc.nivel, pc.prioridade
+       FROM perfil_competencias pc
+       JOIN competencias c ON c.id = pc.competencia_id
+       WHERE pc.utilizador_id = ?
+       ORDER BY c.nome`,
+      [req.utilizador.id]
+    )
+    const sei = linhas
+      .filter((l) => l.tipo === 'sei')
+      .map((l) => ({ competenciaId: l.competencia_id, nome: l.nome, nivel: l.nivel }))
+    const quero = linhas
+      .filter((l) => l.tipo === 'quero')
+      .map((l) => ({ competenciaId: l.competencia_id, nome: l.nome, prioridade: l.prioridade }))
+    res.json({ sei, quero })
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.get('/api/matches', exigirLogin, exigirPapel('aluno'), async (req, res) => {
+  try {
+    const [minhas] = await pool.query(
+      `SELECT competencia_id, tipo FROM perfil_competencias WHERE utilizador_id = ?`,
+      [req.utilizador.id]
+    )
+    const euSei = new Set(minhas.filter((l) => l.tipo === 'sei').map((l) => l.competencia_id))
+    const euQuero = new Set(minhas.filter((l) => l.tipo === 'quero').map((l) => l.competencia_id))
+    const total = euSei.size + euQuero.size
+    if (total === 0)
+      return res.json([])
+
+    const [outras] = await pool.query(
+      `SELECT pc.utilizador_id, u.nome AS utilizador_nome,
+              pc.competencia_id, c.nome AS competencia_nome, pc.tipo
+       FROM perfil_competencias pc
+       JOIN utilizadores u ON u.id = pc.utilizador_id
+       JOIN competencias c ON c.id = pc.competencia_id
+       WHERE u.papel = 'aluno' AND u.ativo = 1 AND pc.utilizador_id <> ?`,
+      [req.utilizador.id]
+    )
+
+    // agrupa as linhas por colega
+    const colegas = new Map()
+    for (const l of outras) {
+      if (!colegas.has(l.utilizador_id)) {
+        colegas.set(l.utilizador_id, {
+          id: l.utilizador_id,
+          nome: l.utilizador_nome,
+          sabeOQueQueroAprender: [],
+          querAprenderOQueSei: [],
+        })
+      }
+      const colega = colegas.get(l.utilizador_id)
+      if (l.tipo === 'sei' && euQuero.has(l.competencia_id))
+        colega.sabeOQueQueroAprender.push(l.competencia_nome)
+      if (l.tipo === 'quero' && euSei.has(l.competencia_id))
+        colega.querAprenderOQueSei.push(l.competencia_nome)
+    }
+
+    const matches = []
+    for (const c of colegas.values()) {
+      const acertos = c.sabeOQueQueroAprender.length + c.querAprenderOQueSei.length
+      if (acertos === 0)
+        continue
+      matches.push({
+        utilizador: { id: c.id, nome: c.nome },
+        compatibilidade: Math.round(100 * acertos / total),
+        sabeOQueQueroAprender: c.sabeOQueQueroAprender,
+        querAprenderOQueSei: c.querAprenderOQueSei,
+      })
+    }
+    matches.sort((a, b) => b.compatibilidade - a.compatibilidade)
+    res.json(matches.slice(0, 20))
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
 app.patch('/api/denuncias/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
   try {
     const [resultado] = await pool.query(
@@ -558,6 +680,42 @@ app.patch('/api/tarefas/:id', exigirLogin, exigirPapel('aluno', 'professor'), as
       [estado, req.params.id]
     )
     res.json({ id: Number(req.params.id), estado })
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
+app.patch('/api/admin/utilizadores/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
+  const { papel, ativo } = req.body
+  if (papel !== undefined && !['aluno', 'professor', 'administrador'].includes(papel))
+    return res.status(400).json({ erro: 'Papel inválido.' })
+  if (ativo !== undefined && typeof ativo !== 'boolean')
+    return res.status(400).json({ erro: 'O campo ativo deve ser verdadeiro ou falso.' })
+  if (Number(req.params.id) === req.utilizador.id)
+    return res.status(400).json({ erro: 'Não pode alterar a sua própria conta.' })
+
+  const campos = []
+  const valores = []
+  if (papel !== undefined) {
+    campos.push('papel = ?')
+    valores.push(papel)
+  }
+  if (ativo !== undefined) {
+    campos.push('ativo = ?')
+    valores.push(ativo ? 1 : 0)
+  }
+  if (campos.length === 0)
+    return res.status(400).json({ erro: 'Indique o papel ou o estado da conta.' })
+
+  try {
+    const [resultado] = await pool.query(
+      `UPDATE utilizadores SET ${campos.join(', ')} WHERE id = ?`,
+      [...valores, req.params.id]
+    )
+    if (resultado.affectedRows === 0)
+      return res.status(404).json({ erro: 'Utilizador não encontrado.' })
+    res.status(204).send()
   } catch (e) {
     console.log(e.message)
     res.status(500).json({ erro: 'Erro no servidor.' })
@@ -824,6 +982,56 @@ app.post('/api/materiais/:id/denuncias', exigirLogin, async (req, res) => {
     res.status(500).json({ erro: 'Erro no servidor.' })
     }
   })
+
+app.put('/api/perfil', exigirLogin, exigirPapel('aluno'), async (req, res) => {
+  const sei = req.body.sei
+  const quero = req.body.quero
+  if (!Array.isArray(sei) || !Array.isArray(quero))
+    return res.status(400).json({ erro: 'Envie as listas "sei" e "quero".' })
+
+  const PRIORIDADES = ['baixa', 'media', 'alta']
+  for (const s of sei) {
+    if (!Number.isInteger(s.competenciaId) || !Number.isInteger(s.nivel) || s.nivel < 1 || s.nivel > 5)
+      return res.status(400).json({ erro: 'Cada competência que sabe precisa de um nível de 1 a 5.' })
+  }
+  for (const q of quero) {
+    if (!Number.isInteger(q.competenciaId) || !PRIORIDADES.includes(q.prioridade))
+      return res.status(400).json({ erro: 'Cada competência que quer aprender precisa de uma prioridade (baixa, media ou alta).' })
+  }
+
+  const novas = [
+    ...sei.map((s) => [req.utilizador.id, s.competenciaId, 'sei', s.nivel, null]),
+    ...quero.map((q) => [req.utilizador.id, q.competenciaId, 'quero', null, q.prioridade]),
+  ]
+
+  const ligacao = await pool.getConnection()
+  try {
+    await ligacao.beginTransaction()
+    await ligacao.query(
+      `DELETE FROM perfil_competencias WHERE utilizador_id = ?`,
+      [req.utilizador.id]
+    )
+    if (novas.length > 0) {
+      await ligacao.query(
+        `INSERT INTO perfil_competencias (utilizador_id, competencia_id, tipo, nivel, prioridade)
+         VALUES ?`,
+        [novas]
+      )
+    }
+    await ligacao.commit()
+    res.status(204).send()
+  } catch (e) {
+    await ligacao.rollback()
+    if (e.code === 'ER_DUP_ENTRY')
+      return res.status(400).json({ erro: 'Há uma competência repetida na mesma lista.' })
+    if (e.code === 'ER_NO_REFERENCED_ROW_2')
+      return res.status(400).json({ erro: 'Competência inválida.' })
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  } finally {
+    ligacao.release()
+  }
+})
 
 app.delete('/api/materiais/:id', exigirLogin, async(req, res) => {
   try{
