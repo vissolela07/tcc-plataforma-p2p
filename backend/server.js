@@ -403,6 +403,71 @@ app.get('/api/projetos', exigirLogin, exigirPapel('aluno', 'professor'), async (
   }
 })
 
+app.get('/api/projetos/:id', exigirLogin, exigirPapel('aluno', 'professor'), async (req, res) => {
+  try {
+    const [linhas] = await pool.query(
+      `SELECT p.id, p.titulo, p.descricao,
+              DATE_FORMAT(p.prazo, '%Y-%m-%d') AS prazo,
+              u.id AS professor_id, u.nome AS professor_nome
+       FROM projetos p
+       JOIN utilizadores u ON u.id = p.professor_id
+       WHERE p.id = ? AND p.ativo = 1`,
+      [req.params.id]
+    )
+    const l = linhas[0]
+    if (!l)
+      return res.status(404).json({ erro: 'Projecto não encontrado.' })
+
+    const [linhasMembros] = await pool.query(
+      `SELECT u.id, u.nome
+       FROM membros_projeto mp
+       JOIN utilizadores u ON u.id = mp.aluno_id
+       WHERE mp.projeto_id = ? AND mp.ativo = 1
+       ORDER BY u.nome`,
+      [req.params.id]
+    )
+
+    const eDono = l.professor_id === req.utilizador.id
+    const eMembro = linhasMembros.some((m) => m.id === req.utilizador.id)
+    if (!eDono && !eMembro)
+      return res.status(403).json({ erro: 'Sem acesso a este projecto.' })
+
+    const [linhasTarefas] = await pool.query(
+      `SELECT t.id, t.titulo, t.estado,
+              DATE_FORMAT(t.prazo, '%Y-%m-%d') AS prazo,
+              u.id AS responsavel_id, u.nome AS responsavel_nome
+       FROM tarefas t
+       LEFT JOIN utilizadores u ON u.id = t.responsavel_id
+       WHERE t.projeto_id = ? AND t.ativo = 1
+       ORDER BY t.criado_em`,
+      [req.params.id]
+    )
+
+    const concluidas = linhasTarefas.filter((t) => t.estado === 'concluido').length
+    const progresso = linhasTarefas.length === 0 ? 0 : Math.round(100 * concluidas / linhasTarefas.length)
+
+    res.json({
+      id: l.id,
+      titulo: l.titulo,
+      descricao: l.descricao,
+      prazo: l.prazo,
+      professor: { id: l.professor_id, nome: l.professor_nome },
+      membros: linhasMembros,
+      progresso,
+      tarefas: linhasTarefas.map((t) => ({
+        id: t.id,
+        titulo: t.titulo,
+        prazo: t.prazo,
+        estado: t.estado,
+        responsavel: t.responsavel_id ? { id: t.responsavel_id, nome: t.responsavel_nome } : null,
+      })),
+    })
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
 app.patch('/api/denuncias/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
   try {
     const [resultado] = await pool.query(
