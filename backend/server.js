@@ -531,6 +531,39 @@ app.patch('/api/disciplinas/:id', exigirLogin, exigirPapel('administrador'), asy
   }
 })
 
+app.patch('/api/tarefas/:id', exigirLogin, exigirPapel('aluno', 'professor'), async (req, res) => {
+  const estado = (req.body.estado || '').trim()
+  const ESTADOS = ['a_fazer', 'em_andamento', 'concluido']
+  if (!ESTADOS.includes(estado))
+    return res.status(400).json({ erro: 'Estado inválido.' })
+  try {
+    const [linhas] = await pool.query(
+      `SELECT t.responsavel_id, p.professor_id
+       FROM tarefas t
+       JOIN projetos p ON p.id = t.projeto_id
+       WHERE t.id = ? AND t.ativo = 1 AND p.ativo = 1`,
+      [req.params.id]
+    )
+    const tarefa = linhas[0]
+    if (!tarefa)
+      return res.status(404).json({ erro: 'Tarefa não encontrada.' })
+
+    const eResponsavel = tarefa.responsavel_id === req.utilizador.id
+    const eProfessor = tarefa.professor_id === req.utilizador.id
+    if (!eResponsavel && !eProfessor)
+      return res.status(403).json({ erro: 'Só o responsável ou o professor podem mudar esta tarefa.' })
+
+    await pool.query(
+      `UPDATE tarefas SET estado = ? WHERE id = ?`,
+      [estado, req.params.id]
+    )
+    res.json({ id: Number(req.params.id), estado })
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
 app.post('/api/projetos/:id/tarefas', exigirLogin, exigirPapel('professor'), async (req, res) => {
   const titulo = (req.body.titulo || '').trim()
   const prazo = req.body.prazo
