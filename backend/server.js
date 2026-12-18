@@ -364,6 +364,45 @@ app.get('/api/utilizadores', exigirLogin, exigirPapel('professor'), async (req, 
   }
 })
 
+app.get('/api/projetos', exigirLogin, exigirPapel('aluno', 'professor'), async (req, res) => {
+  try {
+    let condicao
+    if (req.utilizador.papel === 'professor') {
+      condicao = 'p.professor_id = ?'
+    } else {
+      condicao = 'p.id IN (SELECT projeto_id FROM membros_projeto WHERE aluno_id = ? AND ativo = 1)'
+    }
+    const [linhas] = await pool.query(
+      `SELECT p.id, p.titulo, p.descricao,
+              DATE_FORMAT(p.prazo, '%Y-%m-%d') AS prazo,
+              u.id AS professor_id, u.nome AS professor_nome,
+              (SELECT COUNT(*) FROM membros_projeto mp
+               WHERE mp.projeto_id = p.id AND mp.ativo = 1) AS num_membros,
+              (SELECT COALESCE(ROUND(100 * SUM(t.estado = 'concluido') / COUNT(*)), 0)
+               FROM tarefas t
+               WHERE t.projeto_id = p.id AND t.ativo = 1) AS progresso
+       FROM projetos p
+       JOIN utilizadores u ON u.id = p.professor_id
+       WHERE p.ativo = 1 AND ${condicao}
+       ORDER BY p.criado_em DESC`,
+      [req.utilizador.id]
+    )
+    const projetos = linhas.map((l) => ({
+      id: l.id,
+      titulo: l.titulo,
+      descricao: l.descricao,
+      prazo: l.prazo,
+      professor: { id: l.professor_id, nome: l.professor_nome },
+      numMembros: Number(l.num_membros),
+      progresso: Number(l.progresso),
+    }))
+    res.json(projetos)
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
 app.patch('/api/denuncias/:id', exigirLogin, exigirPapel('administrador'), async (req, res) => {
   try {
     const [resultado] = await pool.query(
