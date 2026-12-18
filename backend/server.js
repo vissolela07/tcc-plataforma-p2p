@@ -531,6 +531,48 @@ app.patch('/api/disciplinas/:id', exigirLogin, exigirPapel('administrador'), asy
   }
 })
 
+app.post('/api/projetos/:id/tarefas', exigirLogin, exigirPapel('professor'), async (req, res) => {
+  const titulo = (req.body.titulo || '').trim()
+  const prazo = req.body.prazo
+  const responsavelId = req.body.responsavelId
+
+  if (!titulo || titulo.length > 180)
+    return res.status(400).json({ erro: 'Escreva o título da tarefa.' })
+  if (prazo && !/^\d{4}-\d{2}-\d{2}$/.test(prazo))
+    return res.status(400).json({ erro: 'O prazo deve ter o formato AAAA-MM-DD.' })
+
+  try {
+    const [linhasProjeto] = await pool.query(
+      `SELECT professor_id FROM projetos WHERE id = ? AND ativo = 1`,
+      [req.params.id]
+    )
+    const projeto = linhasProjeto[0]
+    if (!projeto)
+      return res.status(404).json({ erro: 'Projecto não encontrado.' })
+    if (projeto.professor_id !== req.utilizador.id)
+      return res.status(403).json({ erro: 'Só o professor do projecto o pode alterar.' })
+
+    if (responsavelId) {
+      const [linhasMembro] = await pool.query(
+        `SELECT id FROM membros_projeto WHERE projeto_id = ? AND aluno_id = ? AND ativo = 1`,
+        [req.params.id, responsavelId]
+      )
+      if (!linhasMembro[0])
+        return res.status(400).json({ erro: 'O responsável tem de ser membro do projecto.' })
+    }
+
+    const [resultado] = await pool.query(
+      `INSERT INTO tarefas (projeto_id, titulo, prazo, responsavel_id)
+       VALUES (?, ?, ?, ?)`,
+      [req.params.id, titulo, prazo || null, responsavelId || null]
+    )
+    res.status(201).json({ id: resultado.insertId, titulo })
+  } catch (e) {
+    console.log(e.message)
+    res.status(500).json({ erro: 'Erro no servidor.' })
+  }
+})
+
 app.post('/api/projetos/:id/membros', exigirLogin, exigirPapel('professor'), async (req, res) => {
   const alunoId = req.body.alunoId
   if (!alunoId)
