@@ -26,6 +26,11 @@ function Registo() {
       return
     }
 
+    if (senha.length < 8) {
+        setErro('A senha deve ter pelo menos 8 caracteres.')
+        return
+    }
+
     if (senha !== confirmarSenha) {
       setErro('As senhas não coincidem.')
       return
