@@ -1,6 +1,7 @@
 import {useState, useEffect} from 'react'
 import {api} from '../../services/api'
 import Alerta from '../../components/ui/Alerta'
+import Cartao from '../../components/ui/Cartao'
 
 function ProjetosAluno() {
     const [projetos, setProjetos] = useState([])
@@ -32,12 +33,21 @@ function ProjetosAluno() {
       return <p>Ainda não tem projectos.</p>
     }
 
-    return (
-        <div>
-          <h1>Os meus projectos</h1>
-          <p>Encontrados: {projetos.length}</p>
-        </div>
-    )
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-bold">Os meus projectos</h1>
+
+      {projetos.map((p) => (
+        <Cartao key={p.id} titulo={p.titulo}>
+          {p.descricao && <p>{p.descricao}</p>}
+          <p>Professor: {p.professor.nome}</p>
+          {p.prazo && <p>Prazo: {p.prazo}</p>}
+          <p>Membros: {p.numMembros}</p>
+          <p>Progresso: {p.progresso}%</p>
+        </Cartao>
+      ))}
+    </div>
+  )
 }
 
 export default ProjetosAluno
