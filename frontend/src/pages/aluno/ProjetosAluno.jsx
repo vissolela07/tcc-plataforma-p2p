@@ -1,5 +1,6 @@
 import {useState, useEffect} from 'react'
 import {api} from '../../services/api'
+import Alerta from '../../components/ui/Alerta'
 
 function ProjetosAluno() {
     const [projetos, setProjetos] = useState([])
@@ -19,13 +20,24 @@ function ProjetosAluno() {
         }
         carregar()
     }, [])
+    if (aCarregar) {
+        return <p>A carregar...</p>
+    }
 
-  return (
-    <div>
-      <h1>Os meus projectos</h1>
-      <p>Encontrados: {projetos.length}</p>
-    </div>
-  )
+    if (erro) {
+      return <Alerta tipo="erro" mensagem={erro} />
+    }
+
+    if (projetos.length === 0) {
+      return <p>Ainda não tem projectos.</p>
+    }
+
+    return (
+        <div>
+          <h1>Os meus projectos</h1>
+          <p>Encontrados: {projetos.length}</p>
+        </div>
+    )
 }
 
 export default ProjetosAluno
