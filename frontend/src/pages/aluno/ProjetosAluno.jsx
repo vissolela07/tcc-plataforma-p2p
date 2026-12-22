@@ -3,6 +3,8 @@ import {api} from '../../services/api'
 import Alerta from '../../components/ui/Alerta'
 import Cartao from '../../components/ui/Cartao'
 import BarraProgresso from '../../components/projetos/BarraProgresso'
+import { Link } from 'react-router'
+import { formatarData } from '../../utils/formatarData'
 
 function ProjetosAluno() {
     const [projetos, setProjetos] = useState([])
@@ -42,9 +44,15 @@ function ProjetosAluno() {
         <Cartao key={p.id} titulo={p.titulo}>
           {p.descricao && <p>{p.descricao}</p>}
           <p>Professor: {p.professor.nome}</p>
-          {p.prazo && <p>Prazo: {p.prazo}</p>}
+          {p.prazo && <p>Prazo: {formatarData(p.prazo)}</p>}
           <p>Membros: {p.numMembros}</p>
           <BarraProgresso valor={p.progresso} />
+          <Link
+            to={`/aluno/projetos/${p.id}`}
+            className="font-medium text-terracota underline"
+          >
+            Ver projecto
+          </Link>
         </Cartao>
       ))}
     </div>
