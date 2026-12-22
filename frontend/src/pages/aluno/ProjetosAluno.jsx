@@ -2,6 +2,7 @@ import {useState, useEffect} from 'react'
 import {api} from '../../services/api'
 import Alerta from '../../components/ui/Alerta'
 import Cartao from '../../components/ui/Cartao'
+import BarraProgresso from '../../components/projetos/BarraProgresso'
 
 function ProjetosAluno() {
     const [projetos, setProjetos] = useState([])
@@ -43,7 +44,7 @@ function ProjetosAluno() {
           <p>Professor: {p.professor.nome}</p>
           {p.prazo && <p>Prazo: {p.prazo}</p>}
           <p>Membros: {p.numMembros}</p>
-          <p>Progresso: {p.progresso}%</p>
+          <BarraProgresso valor={p.progresso} />
         </Cartao>
       ))}
     </div>
