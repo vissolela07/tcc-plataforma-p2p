@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useAuth } from '../../context/AuthContext'
 import { useParams } from 'react-router'
 import { api } from '../../services/api'
 import Alerta from '../../components/ui/Alerta'
@@ -11,6 +12,19 @@ function DetalheProjetoAluno() {
   const [projeto, setProjeto] = useState(null)
   const [aCarregar, setACarregar] = useState(true)
   const [erro, setErro] = useState('')
+  const { utilizador } = useAuth()
+  const [erroAcao, setErroAcao] = useState('')
+
+  async function mudarEstado(tarefaId, estado) {
+    setErroAcao('')
+    try {
+      await api.patch(`/tarefas/${tarefaId}`, { estado })
+      const dados = await api.get(`/projetos/${id}`)
+      setProjeto(dados)
+    } catch (e) {
+      setErroAcao(e.message || 'Não foi possível mudar a tarefa.')
+    }
+  }
 
   useEffect(() => {
     async function carregar() {
@@ -53,9 +67,14 @@ function DetalheProjetoAluno() {
         </ul>
       </section>
 
-      <section>
+      <section className="flex flex-col gap-2">
         <h2 className="text-xl font-bold">Tarefas</h2>
-        <QuadroTarefas tarefas={projeto.tarefas} />
+        {erroAcao && <Alerta tipo="erro" mensagem={erroAcao} />}
+        <QuadroTarefas
+          tarefas={projeto.tarefas}
+          utilizadorId={utilizador.id}
+          aMudarEstado={mudarEstado}
+        />
       </section>
     </div>
   )
