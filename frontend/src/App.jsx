@@ -19,6 +19,7 @@ import InicioProfessor from './pages/professor/InicioProfessor'
 import MateriaisProfessor from './pages/professor/MateriaisProfessor'
 import ProjetosProfessor from './pages/professor/ProjetosProfessor'
 import DetalheProjetoProfessor from './pages/professor/DetalheProjetoProfessor'
+import ProjetoNovo from './pages/professor/ProjetoNovo'
 import InicioAdmin from './pages/admin/InicioAdmin'
 import UtilizadoresAdmin from './pages/admin/UtilizadoresAdmin'
 import DisciplinasAdmin from './pages/admin/DisciplinasAdmin'
@@ -62,6 +63,7 @@ function App() {
           <Route path="materiais" element={<MateriaisProfessor />} />
           <Route path="projetos" element={<ProjetosProfessor />} />
           <Route path="projetos/:id" element={<DetalheProjetoProfessor />} />
+          <Route path="projetos/novo" element={<ProjetoNovo />} />
         </Route>
 
         <Route
