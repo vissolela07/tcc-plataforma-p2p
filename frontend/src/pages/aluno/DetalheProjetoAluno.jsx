@@ -4,12 +4,7 @@ import { api } from '../../services/api'
 import Alerta from '../../components/ui/Alerta'
 import BarraProgresso from '../../components/projetos/BarraProgresso'
 import { formatarData } from '../../utils/formatarData'
-
-const ESTADOS = {
-  a_fazer: 'A fazer',
-  em_andamento: 'Em andamento',
-  concluido: 'Concluído',
-}
+import QuadroTarefas from '../../components/projetos/QuadroTarefas'
 
 function DetalheProjetoAluno() {
   const { id } = useParams()
@@ -60,17 +55,7 @@ function DetalheProjetoAluno() {
 
       <section>
         <h2 className="text-xl font-bold">Tarefas</h2>
-        {projeto.tarefas.length === 0 && <p>Ainda não há tarefas.</p>}
-        <ul className="flex flex-col gap-2">
-          {projeto.tarefas.map((t) => (
-            <li key={t.id}>
-              <strong>{t.titulo}</strong> — {ESTADOS[t.estado]}
-              <br />
-              Responsável: {t.responsavel ? t.responsavel.nome : 'Sem responsável'}
-              {t.prazo && ` · Prazo: ${formatarData(t.prazo)}`}
-            </li>
-          ))}
-        </ul>
+        <QuadroTarefas tarefas={projeto.tarefas} />
       </section>
     </div>
   )
