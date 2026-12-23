@@ -6,6 +6,7 @@ import Alerta from '../ui/Alerta'
 import BarraProgresso from './BarraProgresso'
 import { formatarData } from '../../utils/formatarData'
 import QuadroTarefas from './QuadroTarefas'
+import NovaTarefa from './NovaTarefa'
 
 function DetalheProjeto({ eProfessor = false }) {
   const { id } = useParams()
@@ -15,12 +16,20 @@ function DetalheProjeto({ eProfessor = false }) {
   const { utilizador } = useAuth()
   const [erroAcao, setErroAcao] = useState('')
 
+async function recarregar() {
+  try {
+    const dados = await api.get(`/projetos/${id}`)
+    setProjeto(dados)
+  } catch (e) {
+    setErroAcao(e.message || 'Não foi possível actualizar o projecto.')
+  }
+}
+
   async function mudarEstado(tarefaId, estado) {
     setErroAcao('')
     try {
       await api.patch(`/tarefas/${tarefaId}`, { estado })
-      const dados = await api.get(`/projetos/${id}`)
-      setProjeto(dados)
+      await recarregar()
     } catch (e) {
       setErroAcao(e.message || 'Não foi possível mudar a tarefa.')
     }
@@ -76,6 +85,9 @@ function DetalheProjeto({ eProfessor = false }) {
           todasEditaveis={eProfessor}
           aMudarEstado={mudarEstado}
         />
+        {eProfessor && (
+          <NovaTarefa projetoId={projeto.id} membros={projeto.membros} aoCriar={recarregar} />
+        )}
       </section>
     </div>
   )
