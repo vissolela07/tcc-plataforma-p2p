@@ -7,6 +7,7 @@ import BarraProgresso from './BarraProgresso'
 import { formatarData } from '../../utils/formatarData'
 import QuadroTarefas from './QuadroTarefas'
 import NovaTarefa from './NovaTarefa'
+import AdicionarAluno from './AdicionarAluno'
 
 function DetalheProjeto({ eProfessor = false }) {
   const { id } = useParams()
@@ -67,13 +68,20 @@ async function recarregar() {
         <BarraProgresso valor={projeto.progresso} />
       </div>
 
-      <section>
+      <section className="flex flex-col gap-2">
         <h2 className="text-xl font-bold">Membros</h2>
         <ul>
           {projeto.membros.map((m) => (
             <li key={m.id}>{m.nome}</li>
           ))}
         </ul>
+        {eProfessor && (
+          <AdicionarAluno
+            projetoId={projeto.id}
+            membros={projeto.membros}
+            aoAdicionar={recarregar}
+          />
+        )}
       </section>
 
       <section className="flex flex-col gap-2">
