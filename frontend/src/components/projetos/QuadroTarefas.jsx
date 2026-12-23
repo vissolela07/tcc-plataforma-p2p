@@ -1,7 +1,7 @@
 import TarefaCartao from './TarefaCartao'
 import { ESTADOS_TAREFA } from '../../utils/estadosTarefa'
 
-function QuadroTarefas({ tarefas, utilizadorId, aMudarEstado }) {
+function QuadroTarefas({ tarefas, utilizadorId, todasEditaveis, aMudarEstado }) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
       {ESTADOS_TAREFA.map((coluna) => {
@@ -15,7 +15,7 @@ function QuadroTarefas({ tarefas, utilizadorId, aMudarEstado }) {
               <TarefaCartao
                 key={t.id}
                 tarefa={t}
-                podeMudar={Boolean(t.responsavel && t.responsavel.id === utilizadorId)}
+                podeMudar={todasEditaveis || Boolean(t.responsavel && t.responsavel.id === utilizadorId)}
                 aMudarEstado={aMudarEstado}/>
             ))}
           </div>

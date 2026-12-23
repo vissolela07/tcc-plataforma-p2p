@@ -1,7 +1,7 @@
+import DetalheProjeto from '../../components/projetos/DetalheProjeto'
+
 function DetalheProjetoProfessor() {
-    return (
-        <h1>Detalhe do Projeto</h1>
-    );
+  return <DetalheProjeto eProfessor />
 }
 
-export default DetalheProjetoProfessor;
+export default DetalheProjetoProfessor
